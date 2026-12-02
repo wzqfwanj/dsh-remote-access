@@ -137,8 +137,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\uninstall.ps1
 
 | 现象 | 原因与处理 |
 | --- | --- |
+| **整站打不开 / 502** | 先在本机跑 `scripts\status.ps1`；最常见是 SSH 隧道或 watchdog 不在了。**双击仓库根目录的 `start-remote.vbs`** 立即重启看护循环（supervise 会保活 watchdog）；或双击 `install-remote.cmd` 重装自启 |
 | 浏览器 401（Basic Auth 弹窗反复） | 账号密码不对：重新 `caddy hash-password` 后更新 Caddyfile 并 reload |
-| 浏览器 502 | 链路断了：`status.ps1` 看「中继 / 隧道 / 桌面 Web」哪一项异常；桌面 App 未运行时中继会拒绝启动 |
 | 中继返回 403 `relay key mismatch` | 跳板机 Caddy 的 `X-Dsh-Relay-Key` 与桌面机 `runtime\relay-key.txt` 不一致；改成一致后 `systemctl reload caddy` |
 | 页面能开但一直空白 / 接口报错 | 桌面 App 刚重启换了端口：等 watchdog 下一轮（≤20 秒）自动重新探测；或用 `get-dsh-web-port.ps1` 手动确认 |
 | 远程看到的会话状态和本地不一致 | 理论上不会：远程连的是同一个桌面进程。若出现，先看 `relay.log` 是哪个桌面端口、`status.ps1` 是否正常 |

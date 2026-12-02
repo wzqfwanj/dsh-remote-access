@@ -18,7 +18,8 @@ $candidates = @(Get-NetTCPConnection -State Listen -OwningProcess $hostProc.Proc
 
 foreach ($port in $candidates) {
     $body = (curl.exe -s -m 3 -H "Host: 127.0.0.1:$port" "http://127.0.0.1:$port/" 2>$null) -join "`n"
-    if ($body -match 'dsh web authentication required') {
+    # 兼容不同 DSH 版本的登录页文案：旧版 "dsh web authentication required"，新版 "Connect to this Host"
+    if ($body -match 'dsh web authentication required' -or $body -match 'Connect to this Host') {
         $old = Get-DesktopWebPort
         Set-Content -LiteralPath $DesktopPortFile -Value "$port" -Encoding ASCII
         if ($old -ne $port) {

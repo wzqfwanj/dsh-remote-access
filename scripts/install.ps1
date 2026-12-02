@@ -8,19 +8,21 @@ param()
 . "$PSScriptRoot\common.ps1"
 
 $watchdog = Join-Path $PSScriptRoot 'watchdog.ps1'
+$supervise = Join-Path $PSScriptRoot 'supervise.cmd'
 $template = Join-Path $RepoRoot 'deploy\startup.vbs.template'
 if (-not (Test-Path -LiteralPath $template)) { throw "缺少启动器模板：$template" }
+if (-not (Test-Path -LiteralPath $supervise)) { throw "缺少看护循环脚本：$supervise" }
 
 # 0) 准备中继密钥（Caddy 端配置的 X-Dsh-Relay-Key 必须与它一致）
 $key = Get-RelayKey
 Write-DshLog "中继密钥已就绪（runtime\relay-key.txt）；跳板机 Caddy 需配置相同的 X-Dsh-Relay-Key" 'relay.log'
 
-# 1) 生成 VBS 启动器到当前用户「启动」文件夹
-$vbs = (Get-Content -LiteralPath $template -Raw -Encoding UTF8).Replace('__WATCHDOG_PATH__', $watchdog)
+# 1) 生成 VBS 启动器到当前用户「启动」文件夹（启动 supervise.cmd 循环，watchdog 退出后自动重启）
+$vbs = (Get-Content -LiteralPath $template -Raw -Encoding UTF8).Replace('__SUPERVISE_CMD__', $supervise)
 $startupDir = [Environment]::GetFolderPath('Startup')
 $vbsPath = Join-Path $startupDir 'DSH-Web-Remote.vbs'
 Set-Content -LiteralPath $vbsPath -Value $vbs -Encoding ASCII
-Write-DshLog "已写入登录自启：$vbsPath" 'relay.log'
+Write-DshLog "已写入登录自启：$vbsPath（通过 supervise.cmd 循环保活）" 'relay.log'
 
 # 2) 额外写 HKCU Run（双保险；watchdog 自身有单实例保护，不会重复运行）
 $runKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
@@ -32,9 +34,9 @@ try {
     Write-DshLog "写入 HKCU Run 失败（不影响启动文件夹自启）：$($_.Exception.Message)" 'relay.log'
 }
 
-# 3) 立即启动看护（经 explorer 启动，进程不挂在当前终端下，终端退出不受影响）
-Start-Process -FilePath 'explorer.exe' -ArgumentList ('"{0}"' -f $vbsPath)
-Write-DshLog "已通过 explorer 启动看护，等待服务就绪…" 'relay.log'
+# 3) 立即启动看护循环（wscript 隐藏窗口；用户正常运行时进程独立于终端）
+Start-Process -FilePath 'wscript.exe' -ArgumentList ('"{0}"' -f $vbsPath) -WindowStyle Hidden
+Write-DshLog "已启动看护循环，等待服务就绪…" 'relay.log'
 
 Start-Sleep -Seconds 15
 & (Join-Path $PSScriptRoot 'status.ps1')

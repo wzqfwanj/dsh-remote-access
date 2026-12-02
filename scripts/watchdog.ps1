@@ -8,7 +8,7 @@ param()
 
 # 单实例：已有 watchdog 在跑就直接退出
 $others = Get-CimInstance Win32_Process -Filter "Name='powershell.exe' OR Name='pwsh.exe'" -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine -match 'watchdog\.ps1' -and $_.ProcessId -ne $PID }
+    Where-Object { $_.CommandLine -and $_.CommandLine -match 'watchdog\.ps1' -and $_.CommandLine -notmatch '\-Command' -and $_.ProcessId -ne $PID }
 if ($others) {
     Write-Host ("已有 watchdog 在运行（PID {0}），本实例退出" -f (($others | ForEach-Object { $_.ProcessId }) -join ','))
     exit 0
