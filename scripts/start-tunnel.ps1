@@ -43,8 +43,12 @@ $sshArgs = @(
 Write-DshLog "建立 SSH 反向隧道：$SshHost 127.0.0.1:$RemotePort → 本机 127.0.0.1:$LocalPort" 'tunnel.log'
 $outLog = Join-Path $LogDir 'tunnel.out.log'
 # stdout/stderr 都重定向，避免长驻的 ssh 继承调用方管道句柄（否则父脚本会一直等 EOF）
-Start-Process -FilePath 'ssh' -ArgumentList $sshArgs `
-    -RedirectStandardOutput $outLog -RedirectStandardError $errLog -WindowStyle Hidden | Out-Null
+$sshProcess = Start-Process -FilePath 'ssh' -ArgumentList $sshArgs `
+    -RedirectStandardOutput $outLog -RedirectStandardError $errLog -WindowStyle Hidden -PassThru
+if ($sshProcess) {
+    # 记录 PID：无需 CIM 命令行查询也能判断隧道是否存活
+    Set-Content -LiteralPath $TunnelPidFile -Value $sshProcess.Id -NoNewline -Encoding ASCII
+}
 
 for ($i = 1; $i -le 20; $i++) {
     Start-Sleep -Seconds 1
@@ -53,4 +57,10 @@ for ($i = 1; $i -le 20; $i++) {
         return
     }
 }
+
+# 未就绪：清掉这次失败的 ssh 与 PID 文件，下一轮重新建立
+if ($sshProcess -and -not $sshProcess.HasExited) {
+    Stop-Process -Id $sshProcess.Id -Force -ErrorAction SilentlyContinue
+}
+Remove-Item -LiteralPath $TunnelPidFile -ErrorAction SilentlyContinue
 Write-DshLog "SSH 反向隧道未就绪（20 秒内跳板机端口未监听），详见 $errLog" 'tunnel.log'

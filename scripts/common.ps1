@@ -17,6 +17,7 @@ New-Item -ItemType Directory -Force -Path $LogDir, $RuntimeDir | Out-Null
 $RelayScript = Join-Path $RepoRoot 'relay\relay.py'
 $RelayKeyFile = Join-Path $RuntimeDir 'relay-key.txt'
 $DesktopPortFile = Join-Path $RuntimeDir 'desktop-web-port.txt'
+$TunnelPidFile = Join-Path $RuntimeDir 'tunnel.pid'
 
 function Write-DshLog {
     param(
@@ -29,9 +30,24 @@ function Write-DshLog {
 }
 
 function Test-PortListening {
-    param([Parameter(Mandatory = $true)][int]$Port)
-    $conn = Get-NetTCPConnection -LocalPort $Port -State Listen -ErrorAction SilentlyContinue
-    return [bool]$conn
+    # 用一次 TCP 连接探测端口（不依赖 WMI/CIM）。
+    # 注意：Get-NetTCPConnection 在部分机器/上下文里会「拒绝访问」并静默返回空，
+    # 会让看护逻辑误判端口未监听，从而反复重启中继与隧道。
+    param(
+        [Parameter(Mandatory = $true)][int]$Port,
+        [string]$Address = '127.0.0.1',
+        [int]$TimeoutMs = 800
+    )
+    $client = New-Object System.Net.Sockets.TcpClient
+    try {
+        $task = $client.ConnectAsync($Address, $Port)
+        if (-not $task.Wait($TimeoutMs)) { return $false }
+        return [bool]$client.Connected
+    } catch {
+        return $false
+    } finally {
+        $client.Dispose()
+    }
 }
 
 function Get-PythonExe {
@@ -58,10 +74,12 @@ function Get-RelayKey {
 }
 
 function Get-RelayProcesses {
-    # 本项目中继的 Python 进程（按 relay.py 命令行匹配，避免误杀其他 Python）
-    $relayName = Split-Path -Path $RelayScript -Leaf
-    Get-CimInstance Win32_Process -Filter "Name='python.exe' OR Name='python3.exe' OR Name='py.exe'" -ErrorAction SilentlyContinue |
-        Where-Object { $_.CommandLine -and $_.CommandLine.Contains($relayName) }
+    # 监听中继端口的进程即本项目的中继（用 netstat 解析，避免 CIM 被拒绝访问）
+    $pattern = ':{0}\s+\S+\s+LISTENING\s+(\d+)' -f $LocalPort
+    $ids = @(netstat -ano -p tcp | ForEach-Object {
+        if ($_ -match $pattern) { [int]$Matches[1] }
+    } | Sort-Object -Unique)
+    return @($ids | ForEach-Object { Get-Process -Id $_ -ErrorAction SilentlyContinue })
 }
 
 function Get-DesktopWebPort {
@@ -72,8 +90,22 @@ function Get-DesktopWebPort {
     return $null
 }
 
+function Get-TunnelPid {
+    # 隧道进程 PID（start-tunnel.ps1 写入）；CIM 命令行查询不可用时也能判断隧道是否存活
+    if (-not (Test-Path -LiteralPath $TunnelPidFile)) { return $null }
+    $text = (Get-Content -LiteralPath $TunnelPidFile -Raw -ErrorAction SilentlyContinue).Trim()
+    if ($text -match '^\d+$') { return [int]$text }
+    return $null
+}
+
 function Get-TunnelProcesses {
-    # 找到本项目的 SSH 反向隧道进程（按 -R 转发参数匹配，避免误杀其他 ssh）
+    # 找到本项目的 SSH 反向隧道进程（优先 PID 文件，其次按 -R 转发参数匹配）
+    $tunnelPid = Get-TunnelPid
+    if ($tunnelPid) {
+        $proc = Get-Process -Id $tunnelPid -ErrorAction SilentlyContinue
+        if ($proc -and $proc.ProcessName -eq 'ssh') { return @($proc) }
+        Remove-Item -LiteralPath $TunnelPidFile -ErrorAction SilentlyContinue
+    }
     $needleNoSpace = "127.0.0.1:$RemotePort`:127.0.0.1:$LocalPort"
     Get-CimInstance Win32_Process -Filter "Name='ssh.exe'" -ErrorAction SilentlyContinue |
         Where-Object {
@@ -100,6 +132,7 @@ function Stop-TunnelProcesses {
     foreach ($p in $procs) {
         Stop-Process -Id $p.ProcessId -Force -ErrorAction SilentlyContinue
     }
+    Remove-Item -LiteralPath $TunnelPidFile -ErrorAction SilentlyContinue
     return $procs.Count
 }
 

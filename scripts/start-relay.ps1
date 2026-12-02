@@ -7,6 +7,16 @@ param()
 . "$PSScriptRoot\common.ps1"
 
 if (Test-PortListening -Port $LocalPort) {
+    # 去重：端口探测曾经失效时可能留下多个中继进程，只保留最早的那个
+    $existing = @(Get-RelayProcesses)
+    if ($existing.Count -gt 1) {
+        $keep = ($existing | Sort-Object StartTime | Select-Object -First 1).Id
+        $existing | Where-Object { $_.Id -ne $keep } | ForEach-Object {
+            Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue
+        }
+        $message = "清理重复中继进程 {0} 个（保留 PID {1}）" -f ($existing.Count - 1), $keep
+        Write-DshLog $message 'relay.log'
+    }
     Write-DshLog "DSH 中继已在 127.0.0.1:$LocalPort 监听，跳过启动" 'relay.log'
     return
 }
