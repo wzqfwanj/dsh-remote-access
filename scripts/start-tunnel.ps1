@@ -14,6 +14,11 @@ if ($existing.Count -gt 0) {
     Write-DshLog "隧道进程存在但跳板机端口未监听，重建" 'tunnel.log'
     [void](Stop-TunnelProcesses)
     Start-Sleep -Seconds 2
+} elseif (Test-RemoteTunnelPort) {
+    # 跳板机端口已被一条没记录 PID 的旧隧道占用：再建一条必然因端口冲突失败，
+    # 会变成「每 20 秒重建一次」的抖动，这里直接跳过。
+    Write-DshLog "跳板机 $RemotePort 已在监听（隧道由既有进程提供，未记录 PID），跳过重建" 'tunnel.log'
+    return
 }
 
 # 先确认跳板机可达，避免无意义重试刷日志
@@ -52,6 +57,9 @@ if ($sshProcess) {
 
 for ($i = 1; $i -le 20; $i++) {
     Start-Sleep -Seconds 1
+    # 自己的 ssh 已经退出说明反向转发被占用/失败：跳板机端口可能还由旧隧道占着，
+    # 不能再据此判定「就绪」，否则 PID 文件会指向一个死进程，看护将无限重建。
+    if ($sshProcess -and $sshProcess.HasExited) { break }
     if (Test-RemoteTunnelPort) {
         Write-DshLog "SSH 反向隧道就绪" 'tunnel.log'
         return
@@ -63,4 +71,8 @@ if ($sshProcess -and -not $sshProcess.HasExited) {
     Stop-Process -Id $sshProcess.Id -Force -ErrorAction SilentlyContinue
 }
 Remove-Item -LiteralPath $TunnelPidFile -ErrorAction SilentlyContinue
-Write-DshLog "SSH 反向隧道未就绪（20 秒内跳板机端口未监听），详见 $errLog" 'tunnel.log'
+$tail = ''
+if (Test-Path -LiteralPath $errLog) {
+    $tail = ((Get-Content -LiteralPath $errLog -ErrorAction SilentlyContinue | Select-Object -Last 3) -join ' | ')
+}
+Write-DshLog "SSH 反向隧道未就绪（ssh 已退出或被占用），详见 $errLog：$tail" 'tunnel.log'

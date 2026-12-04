@@ -49,7 +49,7 @@ foreach ($f in @($outLog, $errLog)) {
 
 $credentials = Join-Path $env:USERPROFILE '.dsh\.credentials.yaml'
 $arguments = @(
-    ('"' + (Join-Path $RepoRoot 'relay\relay.py') + '"'),
+    ('"' + (Join-Path $RepoRoot 'plugin\relay\relay.py') + '"'),
     '--listen-port', "$LocalPort",
     '--port-file', ('"' + $DesktopPortFile + '"'),
     '--key-file', ('"' + $RelayKeyFile + '"'),

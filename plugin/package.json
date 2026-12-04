@@ -1,0 +1,28 @@
+{
+  "name": "dsh-remote-access",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Serves the DSH Web GUI to a remote browser through a loopback relay and an SSH reverse tunnel.",
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "cordis.patch.yml",
+    "relay/relay.py",
+    "locale/*.json",
+    "icon.svg",
+    "README.md"
+  ],
+  "engines": {
+    "dsh": "^0.2.3-alpha.2"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  }
+}

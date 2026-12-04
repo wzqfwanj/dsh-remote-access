@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Remote access",
+    "description": "Keeps a loopback relay and an SSH reverse tunnel running so a browser on another machine can open and control this DSH Web GUI. Set sshHost (user@host or an ~/.ssh/config alias), the relay key file, and the ports; startRelay or startTunnel turn either half off. A relay or tunnel that already runs is adopted instead of duplicated, and disabling the bundle stops the supervision."
+  }
+}

@@ -3,12 +3,13 @@ logs/
 runtime/
 config.local.ps1
 
-# 编辑器/系统杂项
+# 编辑器 / 系统杂项
 *.bak
 *.old
 .vscode/
 .DS_Store
 Thumbs.db
 
-# �����ʱĿ¼
+# 诊断临时目录
 _diag/
+_diag2/

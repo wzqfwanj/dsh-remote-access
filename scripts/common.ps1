@@ -14,7 +14,7 @@ $LogDir = Join-Path $RepoRoot 'logs'
 $RuntimeDir = Join-Path $RepoRoot 'runtime'
 New-Item -ItemType Directory -Force -Path $LogDir, $RuntimeDir | Out-Null
 
-$RelayScript = Join-Path $RepoRoot 'relay\relay.py'
+$RelayScript = Join-Path $RepoRoot 'plugin\relay\relay.py'
 $RelayKeyFile = Join-Path $RuntimeDir 'relay-key.txt'
 $DesktopPortFile = Join-Path $RuntimeDir 'desktop-web-port.txt'
 $TunnelPidFile = Join-Path $RuntimeDir 'tunnel.pid'

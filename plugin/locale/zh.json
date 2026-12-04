@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "远程访问",
+    "description": "持续运行本机中继与 SSH 反向隧道，让另一台机器的浏览器可以打开并控制这个 DSH Web GUI。配置 sshHost（user@host 或 ~/.ssh/config 别名）、中继密钥文件与端口，startRelay / startTunnel 可分别关闭其中一半。已经存在的中继或隧道会被接管而不是重复启动；禁用本插件后停止托管。"
+  }
+}

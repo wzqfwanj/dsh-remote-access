@@ -57,7 +57,14 @@ DSH 桌面版进程本身就在 localhost 上开了一个 Web GUI（带临时 to
 ## 目录结构
 
 ```
-relay/relay.py           本地中继（HTTP + WebSocket，只绑 127.0.0.1）
+plugin/                  DSH 插件包（bundle，可在「插件」里安装）
+  package.json          清单：dsh.bundle.patch + engines.dsh
+  cordis.patch.yml      插入 remote-access 这一行 Host 插件
+  index.js              Host 插件：托管中继与 SSH 隧道，已存在则接管
+  relay/relay.py        本地中继（HTTP + WebSocket，只绑 127.0.0.1）
+  locale/{en,zh}.json   插件标题与描述
+  icon.svg              插件图标
+  README.md             插件使用说明（英文）
 scripts/
   common.ps1             共用函数与配置加载
   get-dsh-web-port.ps1   探测桌面 DSH 进程的 Web GUI 端口
@@ -74,6 +81,17 @@ config.example.ps1       配置模板（复制为 config.local.ps1 使用）
 logs/                    运行日志（不入库）
 runtime/                 中继密钥、桌面端口等运行时文件（不入库）
 ```
+
+## 两种运行方式
+
+两种方式共用同一份 `plugin/relay/relay.py`，按需要选一种：
+
+| 方式 | 适合 | 特点 |
+| --- | --- | --- |
+| **DSH 插件**（`plugin/`） | 只想让「DSH 在跑的时候」能远程访问 | 在「插件 → 添加插件」里安装即可；DSH 启动时自动托管中继与隧道，退出时结束；没有开机自启 |
+| **看护脚本**（`scripts/`） | 需要开机自启、DSH 崩溃后仍能保活 | `install.ps1` 写登录自启并常驻看护；DSH 重启换了端口会自动重新探测 |
+
+两种方式可以并存：插件发现中继端口或跳板机转发端口已经在跑时，只会**接管监控**，不会再启动一份。
 
 ## 快速开始
 

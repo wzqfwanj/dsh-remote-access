@@ -1,0 +1,6 @@
+- insert:
+    # Distinct from the base bundle's `remote-access` row
+    # (`@deepseek-ai/dsh-api-remote-access`): a duplicate row id would override
+    # that service row instead of adding a sibling.
+    - id: remote-access-tunnel
+      name: dsh-remote-access
