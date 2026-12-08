@@ -86,10 +86,14 @@ anything except `127.0.0.1`.
 
 ## Behaviour
 
-- **Adoption, not duplication.** If a relay already listens on `localPort`, or
-  the jump host already forwards `remotePort`, the plugin monitors it and does
-  not start a second one. The shell watchdog in this repository can therefore
-  keep running side by side.
+- **Adoption, not duplication.** If a relay already listens on `localPort`, and
+  the jump host really serves `remotePort` end to end (a request through the
+  tunnel returns 200), the plugin monitors it and does not start a second one.
+  The shell watchdog in this repository can therefore keep running side by side.
+- **Dead tunnels are detected.** An sshd session whose client died keeps the
+  forwarded port bound and answers nothing. The plugin probes through the tunnel
+  instead of trusting the port, kills such a leftover session, and starts a fresh
+  forward.
 - **Port changes follow.** The current Host Web port is written to
   `desktop-web-port.txt`; the relay re-reads it when its mtime changes, so a DSH
   restart that picks a new port does not need a relay restart.

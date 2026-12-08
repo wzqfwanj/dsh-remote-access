@@ -247,16 +247,18 @@ export function apply(ctx, config) {
   }
 
   /**
-   * Ask the jump host whether the forwarded port is already served.
-   * @returns whether `ss` reports the remote port listening.
+   * Run one remote command over SSH and collect its output.
+   * @param command - shell command executed by the jump host.
+   * @param timeoutMs - how long the whole call may take.
+   * @returns stdout text, or null when the call failed or timed out.
    */
-  const probeRemote = () => new Promise(resolve => {
+  const runRemote = (command, timeoutMs) => new Promise(resolve => {
     const child = spawn('ssh', [
       '-o', 'BatchMode=yes',
       '-o', 'ConnectTimeout=8',
       '-o', 'LogLevel=ERROR',
       options.sshHost,
-      'ss -lnt',
+      command,
     ], { windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] })
     let output = ''
     let settled = false
@@ -271,8 +273,8 @@ export function apply(ctx, config) {
       } catch (_error) {
         /* already gone */
       }
-      finish(false)
-    }, 12000)
+      finish(null)
+    }, timeoutMs)
     if (child.stdout) {
       child.stdout.setEncoding('utf8')
       child.stdout.on('data', chunk => {
@@ -281,18 +283,45 @@ export function apply(ctx, config) {
     }
     child.once('error', () => {
       clearTimeout(watchdog)
-      finish(false)
+      finish(null)
     })
     child.once('exit', code => {
       clearTimeout(watchdog)
-      if (code !== 0) {
-        finish(false)
-        return
-      }
-      const marks = [`127.0.0.1:${options.remotePort} `, `0.0.0.0:${options.remotePort} `, `*:${options.remotePort} `]
-      finish(output.split('\n').some(line => marks.some(mark => line.includes(mark))))
+      finish(code === 0 ? output : null)
     })
   })
+
+  /**
+   * Ask the jump host whether this tunnel actually works end to end.
+   *
+   * Port presence alone is not enough: an sshd session whose ssh client died
+   * keeps `remotePort` bound and answers nothing, so a port-only probe reports a
+   * healthy tunnel forever and the site stays 502. Request the local relay
+   * through the tunnel and require the 200 only a live chain returns.
+   * @returns whether the tunnel serves the relay.
+   */
+  const probeTunnel = async () => {
+    const key = ensureKey()
+    if (key === '') return false
+    const command = "curl -s -o /dev/null -w '%{http_code}' --max-time 8 " +
+      `-H 'X-Dsh-Relay-Key: ${key}' http://127.0.0.1:${options.remotePort}/`
+    const output = await runRemote(command, 12000)
+    return output !== null && output.includes('200')
+  }
+
+  /**
+   * Release a dead-but-bound remote port: an sshd session whose client is gone
+   * still owns the listener, and a new `-R` forward would fail with
+   * "remote port forwarding failed".
+   * @returns whether a stale session was killed.
+   */
+  const clearStaleRemote = async () => {
+    const command = `pid=$(ss -lntp 2>/dev/null | grep ':${options.remotePort} '` +
+      " | grep -o 'pid=[0-9]*' | head -n1 | cut -d= -f2); " +
+      'if [ -n "$pid" ]; then kill -9 "$pid" && echo killed:$pid; else echo none; fi'
+    const output = await runRemote(command, 12000)
+    return output !== null && output.includes('killed:')
+  }
 
   /** One health pass: adopt what already runs, start what is missing. */
   const tick = async () => {
@@ -315,13 +344,18 @@ export function apply(ctx, config) {
       if (options.startTunnel && options.sshHost !== '' && tunnelChild === null) {
         const relayUp = await probeTcp(options.localPort)
         if (relayUp) {
-          const published = await probeRemote()
+          const published = await probeTunnel()
           if (published) {
             if (!adoptedTunnel) {
               adoptedTunnel = true
               log(`adopted the tunnel already serving 127.0.0.1:${options.remotePort} on ${options.sshHost}`)
             }
           } else {
+            // The remote port may still be bound by a session whose ssh client
+            // died; release it before asking for a new forward.
+            if (await clearStaleRemote()) {
+              log(`released the dead session holding 127.0.0.1:${options.remotePort} on ${options.sshHost}`)
+            }
             startTunnel()
           }
         }

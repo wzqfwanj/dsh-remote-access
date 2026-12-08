@@ -1,6 +1,6 @@
 {
   "name": "dsh-remote-access",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "type": "module",
   "description": "Serves the DSH Web GUI to a remote browser through a loopback relay and an SSH reverse tunnel.",
