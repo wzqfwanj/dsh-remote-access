@@ -99,11 +99,15 @@ function Get-TunnelPid {
 }
 
 function Get-TunnelProcesses {
-    # 找到本项目的 SSH 反向隧道进程（优先 PID 文件，其次按 -R 转发参数匹配）
+    # 找到本项目的 SSH 反向隧道进程（优先 PID 文件，其次按 -R 转发参数匹配）。
+    # 统一返回带 ProcessId 的对象：Stop-TunnelProcesses 等调用方都按它取号，
+    # 混用 System.Diagnostics.Process（只有 Id）会让 Stop-Process 收到 $null。
     $tunnelPid = Get-TunnelPid
     if ($tunnelPid) {
         $proc = Get-Process -Id $tunnelPid -ErrorAction SilentlyContinue
-        if ($proc -and $proc.ProcessName -eq 'ssh') { return @($proc) }
+        if ($proc -and $proc.ProcessName -eq 'ssh') {
+            return @([pscustomobject]@{ ProcessId = $proc.Id; Name = $proc.ProcessName })
+        }
         Remove-Item -LiteralPath $TunnelPidFile -ErrorAction SilentlyContinue
     }
     $needleNoSpace = "127.0.0.1:$RemotePort`:127.0.0.1:$LocalPort"
@@ -116,12 +120,32 @@ function Get-TunnelProcesses {
 }
 
 function Test-RemoteTunnelPort {
-    # 在跳板机上确认反向隧道端口正在监听（成功返回 $true）
+    # 端到端探测：从跳板机经隧道请求一次本机中继（带 X-Dsh-Relay-Key），返回 200 才算可用。
+    # 只查 `ss` 端口的旧实现会把「ssh 客户端已死、sshd 仍占着端口」误判为正常，
+    # 于是看护永远不重建，站点一直 502。
+    # 远端命令作为单个参数交给 ssh（内层用单引号），不要用管道喂 stdin：
+    # PowerShell 管道补的 CR 会拼进 URL，且留给 ssh 的 stdin 会让调用方等到超时。
+    $key = Get-RelayKey
+    $probe = "curl -s -o /dev/null -w '%{http_code}' --max-time 8 " +
+        "-H 'X-Dsh-Relay-Key: $key' http://127.0.0.1:$RemotePort/"
     try {
-        $out = & ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR $SshHost "ss -lnt 2>/dev/null" 2>$null
+        $out = & ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR $SshHost $probe 2>&1
         if ($LASTEXITCODE -ne 0) { return $false }
-        $joined = $out -join "`n"
-        return ($joined.Contains("127.0.0.1:$RemotePort ") -or $joined.Contains("*:$RemotePort "))
+        return (($out -join '') -match '200')
+    } catch {
+        return $false
+    }
+}
+
+function Clear-StaleRemoteTunnel {
+    # 跳板机端口被一条「客户端已死」的旧 sshd 会话占着时，杀掉它释放端口，
+    # 否则新建的 ssh -R 必然因端口占用而启动失败。
+    $command = 'pid=$(ss -lntp 2>/dev/null | grep ' + "':$RemotePort '" +
+        ' | grep -o ' + "'pid=[0-9]*'" + ' | head -n1 | cut -d= -f2); ' +
+        'if [ -n "$pid" ]; then kill -9 "$pid" && echo killed:$pid; else echo none; fi'
+    try {
+        $out = & ssh -o BatchMode=yes -o ConnectTimeout=10 -o LogLevel=ERROR $SshHost $command 2>&1
+        return (($out -join ' ') -match 'killed:')
     } catch {
         return $false
     }
