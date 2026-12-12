@@ -57,6 +57,7 @@ DSH 桌面版进程本身就在 localhost 上开了一个 Web GUI（带临时 to
 | 项目 | 要求 |
 | --- | --- |
 | 桌面机 | Windows 10/11，DSH 桌面版**正在运行**并已登录 |
+| DSH 版本 | `0.2.3-alpha.2` 与 `0.3.0-rc.1` 均可用（`plugin/package.json` 的 `engines.dsh` 为 `^0.2.3-alpha.2 \|\| ^0.3.0-rc.1`） |
 | Python | Python 3.9+（中继脚本只用标准库） |
 | 跳板机 | 有公网 IP 的 Linux（示例用阿里云 ECS），已装 [Caddy](https://caddyserver.com/)；`~/.ssh/config` 里可用密钥免密 `ssh` |
 | DNS | 一个（子）域名的 A 记录指向跳板机公网 IP（Caddy 申请 Let's Encrypt 证书前必须生效） |

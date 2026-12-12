@@ -22,6 +22,9 @@ authority; it signs a DSH browser-session cookie with the persistent secret in
 
 ## Requirements
 
+- DSH `0.2.3-alpha.2` or `0.3.0-rc.1` (declared as
+  `engines.dsh: ^0.2.3-alpha.2 || ^0.3.0-rc.1`). The Host half only reads
+  `ctx.get('webServer').port`, which both releases provide.
 - Python 3.9+ on `PATH` (or set `pythonExe`).
 - An SSH destination you can reach without a password prompt: a
   `~/.ssh/config` alias (recommended) or `user@host`, with key authentication.
