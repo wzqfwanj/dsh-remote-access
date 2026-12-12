@@ -1,6 +1,13 @@
 # DSH 远程访问（dsh-remote-access）
 
+<p align="center">
+  <img src="docs/screenshots/hero.png" alt="dsh-remote-access 示意图：浏览器经 Caddy、SSH 反向隧道和本地中继访问桌面 DSH" width="720" />
+</p>
+
+<p align="center"><sub>示意图：浏览器 → Caddy（TLS + 登录）→ SSH 反向隧道 → relay.py（代签会话 Cookie）→ 桌面 DSH（同一个实例）</sub></p>
+
 把**桌面电脑上正在运行的 DeepSeek Harness（DSH）**安全地暴露到公网，用手机 / 任意电脑的浏览器远程控制**同一个实例**：看到的会话、运行状态、工作区与桌面 App 完全一致（不是另起一个进程）。
+
 
 - 复用 DSH 官方 Web GUI，不重造轮子
 - 只走 **SSH 反向隧道**：桌面机不开放任何公网端口、不需要公网 IP
